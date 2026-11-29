@@ -13,12 +13,18 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const manifestPath = join(root, 'package.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本。
-const toolchain = version.startsWith('0.2.3')
-  ? (['0.2.3-alpha.1', '0.2.3-alpha.2'].includes(version)
-      ? { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' }
-      : { cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' })
-  : { cordis: '4.1.0', schemastery: '3.19.0' };
+// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本；显式映射 0.2.3+ 以防新版本静默沿用旧工具链。
+const TOOLCHAIN_BY_VERSION = {
+  '0.2.3-alpha.1': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
+  '0.2.3-alpha.2': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
+  '0.2.3-alpha.3': { cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' },
+};
+const toolchain = version.startsWith('0.2.2-')
+  ? { cordis: '4.1.0', schemastery: '3.19.0' }
+  : TOOLCHAIN_BY_VERSION[version];
+if (!toolchain) {
+  throw new Error(`未配置宿主 ${version} 对应的 Cordis / Schemastery 工具链映射，请更新 scripts/host-matrix.mjs`);
+}
 
 // dsh-error 自 0.2.2-rc.2 才发布，0.2.2-rc.1 保留 package.json 里钉的版本。
 const errorAvailable = version !== '0.2.2-rc.1';

@@ -32,5 +32,7 @@ export function installToolExecutor(ctx) {
         return isSingleCall ? (outcome.results[0]?.result ?? outcome) : outcome;
       },
     });
+    return;
   }
+  throw new Error('无法安装测试工具执行器：当前 @deepseek-ai/dsh-tools 既不支持 setRoot(NativeToolRegistry) 也不支持 setExecutor。');
 }
