@@ -13,8 +13,12 @@ try {
   projectToolSchema = toolsMod.projectToolSchema;
 } catch {}
 
+/** 兼容 0.2.3-alpha.3+ 原生工具根注册（setRoot）与早期版本的 setExecutor 夹具。 */
 export function installToolExecutor(ctx) {
-  if (typeof ctx.tools?.setExecutor === "function" && pipelineMod) {
+  if (typeof ctx.tools?.setRoot === 'function' && pipelineMod?.NativeToolRegistry) {
+    return ctx.tools.setRoot(new pipelineMod.NativeToolRegistry());
+  }
+  if (typeof ctx.tools?.setExecutor === 'function' && pipelineMod) {
     const { ToolExecutionPipeline, executeToolBatch } = pipelineMod;
     const pipeline = new ToolExecutionPipeline(ctx);
     ctx.tools.setExecutor({
