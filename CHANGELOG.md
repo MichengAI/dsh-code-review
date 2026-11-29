@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.16 — 2026-11-29
+
+## 简体中文
+
+- 支持 DeepSeek Harness `0.2.3-alpha.3` 最新宿主环境，保持 `/review`、`/review-status` 与 `/review-cancel` 斜杠命令及图标面板在最新宿主下正常运行。
+- 保持对 DeepSeek Harness `0.2.2-rc.1` 及同代后续版本的兼容支持。
+
+## English
+
+- Support the latest DeepSeek Harness `0.2.3-alpha.3` host environment, keeping the `/review`, `/review-status`, and `/review-cancel` slash commands and icon menu working smoothly.
+- Maintain compatibility with DeepSeek Harness `0.2.2-rc.1` and subsequent releases in the same generation.
+
 ## 1.0.15 — 2026-11-24
 
 ## 简体中文
