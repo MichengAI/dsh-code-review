@@ -678,6 +678,106 @@ test('低于支持范围的宿主给出升级提示，不抛裸 TypeError', asyn
   assert.deepEqual(calls, [], '不应在缺少启动接口时注册 agent/created 监听');
 });
 
+test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿主回退 tools.get', async t => {
+  const report = JSON.stringify({ findings: [], overall_correctness: 'patch is correct', overall_explanation: '未发现有证据的新增缺陷', overall_confidence_score: 0.8 });
+  const runDelegatedCheck = async (tools) => {
+    const parent = { id: 'parent', session: { header: { cwd: 'review-host' } } };
+    const restrictions = [];
+    const createdHandlers = [];
+    const ctx = {
+      get() { return undefined; },
+      on(event, handler) {
+        if (event === 'agent/created') createdHandlers.push(handler);
+        return () => {};
+      },
+      tools,
+      subagents: {
+        getProvider() { return { inheritsParentContext: false, capabilities: {} }; },
+        rootOf() { return parent.id; },
+        async startActivation(spec) {
+          const child = {
+            id: spec.childId,
+            ctx: {
+              systemPrompt: { getSectionOrder: () => 0, section() {} },
+              tools: { restrict(filter) { restrictions.push(filter); } },
+            },
+          };
+          for (const handler of createdHandlers) handler({ agent: child });
+          return {
+            childId: spec.childId,
+            result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: report }] }),
+            async dispose() {},
+          };
+        },
+      },
+    };
+    const outcome = await runReview(ctx, parent, { mode: 'custom', instructions: '检查工具过滤' }, new AbortController().signal);
+    assert.equal(outcome.status, 'completed-clean', outcome.detail);
+    return { parent, restrictions };
+  };
+
+  // 1. 0.2.3-alpha.3+ PTC 根：tools.get() 仅暴露 run_code（对委派工具返回 undefined），tools.registered() 返回已注册工具。
+  const ptcRegisteredCalls = [];
+  const ptcTools = {
+    get() { return undefined; },
+    registered(name, scope) {
+      assert.equal(this, ptcTools);
+      ptcRegisteredCalls.push({ name, scope });
+      return ['summon_expert', 'summon_expert_team'].includes(name) ? { name } : undefined;
+    },
+  };
+  const ptc = await runDelegatedCheck(ptcTools);
+  assert.deepEqual(ptc.restrictions, [{ deny: ['summon_expert', 'summon_expert_team'] }]);
+  assert.ok(ptcRegisteredCalls.length >= 2);
+  assert.ok(ptcRegisteredCalls.every(call => call.scope === ptc.parent));
+
+  // 2. 旧宿主（0.2.2 / 0.2.3-alpha.2）：无 tools.registered，回退到 tools.get(name, parent)。
+  const legacyGetCalls = [];
+  const legacyTools = {
+    get(name, scope) {
+      assert.equal(this, legacyTools);
+      legacyGetCalls.push({ name, scope });
+      return ['summon_expert', 'list_experts'].includes(name) ? { name } : undefined;
+    },
+  };
+  const legacy = await runDelegatedCheck(legacyTools);
+  assert.deepEqual(legacy.restrictions, [{ deny: ['summon_expert', 'list_experts'] }]);
+  assert.ok(legacyGetCalls.length >= 2);
+  assert.ok(legacyGetCalls.every(call => call.scope === legacy.parent));
+
+  // 3. 真实 ToolRuntime（0.2.3-alpha.3+）挂载模拟 PTC 根时，tools.get() 看不到专家工具但子代理仍被禁止。
+  if (typeof ToolRuntime.prototype.setRoot === 'function') {
+    const s = await setup(t);
+    let registrations;
+    const runCode = {
+      name: 'run_code',
+      description: 'PTC entry fixture',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: String(value) }] },
+      async execute() { return 'ok'; },
+    };
+    s.parent.ctx.tools.setRoot({
+      register() { return () => {}; },
+      include(source) { registrations = source; return () => { registrations = undefined; }; },
+      get(name) { return name === 'run_code' ? runCode : undefined; },
+      getAll() { return [runCode]; },
+    });
+    assert.equal(s.ctx.tools.get('summon_expert', s.parent), undefined);
+    assert.ok(registrations?.getAll(s.parent).some(item => item.name === 'summon_expert'));
+    let childVisible;
+    s.ctx.on('subagent/start', info => {
+      const child = s.ctx.agents.get(info.id);
+      if (child) childVisible = registrations?.getAll(child).map(item => item.name);
+    });
+    const result = await s.run('/review');
+    assert.equal(result.result.kind, 'success', result.result.text);
+    assert.ok(Array.isArray(childVisible));
+    assert.ok(!childVisible.includes('summon_expert'));
+    assert.ok(childVisible.includes('subagent'));
+    assert.ok(!s.requests[0].tools.some(item => item.name === 'summon_expert'));
+  }
+});
+
 test('命令目录提供中英文描述', async t => {
   const zh = await setup(t);
   assert.deepEqual(Object.fromEntries(zh.ctx.commands.list(zh.parent).map(item => [item.name, item.description])), {

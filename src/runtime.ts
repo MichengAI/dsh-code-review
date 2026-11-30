@@ -91,7 +91,16 @@ export async function runReview(ctx: Context, parent: Agent, target: Target, sig
     const provider = ctx.subagents.getProvider('spawn');
     if (!provider || provider.inheritsParentContext) throw new Error(t('需要独立上下文的原生 spawn provider。'));
     const persona = `${REVIEW_PROMPT}\n\n${outputLanguage(locale)}`;
-    const deny = delegatedTools.filter(name => ctx.tools.get(name, parent) !== undefined);
+    const tools = ctx.tools as unknown as {
+      registered?: (name: string, scope?: Agent) => unknown;
+      get(name: string, scope?: Agent): unknown;
+    };
+    // 0.2.3-alpha.3+ 在 PTC 根注册表下 tools.get() 只暴露 run_code，须优先用 tools.registered() 查询真实注册；
+    // 旧宿主（0.2.2 / alpha.2）无该方法时回退到 tools.get()。
+    const hasRegistered = typeof tools.registered === 'function';
+    const deny = delegatedTools.filter(name =>
+      (hasRegistered ? tools.registered?.(name, parent) : tools.get(name, parent)) !== undefined,
+    );
     const subagents = ctx.subagents;
     // 低于 0.2.2-rc.1 的宿主没有 startActivation；版本门之外的强制安装会走到这里，
     // 给一句可执行的升级提示，而不是把底层 TypeError 当成审查失败原因回给用户。
