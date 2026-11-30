@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.17 — 2026-11-30
+
+## 简体中文
+
+- 修复在 DeepSeek Harness `0.2.3-alpha.3` PTC 模式下运行 `/review` 时，审查子 Agent 仍可使用专家召唤工具的问题，保持代码审查独立执行。
+
+## English
+
+- Fix an issue where `/review` subagents could still access expert delegation tools in DeepSeek Harness `0.2.3-alpha.3` PTC mode, keeping code reviews isolated.
+
 ## 1.0.16 — 2026-11-29
 
 ## 简体中文
