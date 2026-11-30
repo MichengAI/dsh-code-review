@@ -149,7 +149,7 @@ async function setup(t, response = empty, opts = {}) {
     await ctx.plugin(MemorySettings).await();
   }
   new SessionStore(ctx); await ctx.plugin(SessionProjectionRegistry).await(); await ctx.plugin(AgentRegistry).await(); new LlmRuntime(ctx);
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PARENT_PERSONA' }).await(); new ToolRuntime(ctx); installToolExecutor(ctx); new CommandRuntime(ctx); await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 10 }).await();
+  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PARENT_PERSONA' }).await(); new ToolRuntime(ctx); if (opts.toolRoot) ctx.tools.setRoot(opts.toolRoot); else installToolExecutor(ctx); new CommandRuntime(ctx); await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 10 }).await();
   // alpha.3：SubagentRuntime 依赖 workingDirectory（ensure/set）；夹具提供最小实现即可。
   new MemoryWorkingDirectory(ctx);
   await ctx.plugin(SubagentRuntime, {}).await();
@@ -717,6 +717,7 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
   };
 
   // 1. 0.2.3-alpha.3+ PTC 根：tools.get() 仅暴露 run_code（对委派工具返回 undefined），tools.registered() 返回已注册工具。
+  const expectedDelegatedTools = ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'];
   const ptcRegisteredCalls = [];
   const ptcTools = {
     get() { return undefined; },
@@ -728,10 +729,17 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
   };
   const ptc = await runDelegatedCheck(ptcTools);
   assert.deepEqual(ptc.restrictions, [{ deny: ['summon_expert', 'summon_expert_team'] }]);
-  assert.ok(ptcRegisteredCalls.length >= 2);
+  assert.deepEqual(ptcRegisteredCalls.map(call => call.name), expectedDelegatedTools);
   assert.ok(ptcRegisteredCalls.every(call => call.scope === ptc.parent));
 
-  // 2. 旧宿主（0.2.2 / 0.2.3-alpha.2）：无 tools.registered，回退到 tools.get(name, parent)。
+  // 2. 未来宿主若移除私有 tools.registered() 但保留公开 setRoot()，按 deny 契约直接禁用全部委派工具，避免静默退化到 tools.get()。
+  const futurePtc = await runDelegatedCheck({
+    setRoot() { return () => {}; },
+    get() { return undefined; },
+  });
+  assert.deepEqual(futurePtc.restrictions, [{ deny: expectedDelegatedTools }]);
+
+  // 3. 旧宿主（0.2.2 / 0.2.3-alpha.2）：无 tools.registered 与 setRoot，回退到 tools.get(name, parent)。
   const legacyGetCalls = [];
   const legacyTools = {
     get(name, scope) {
@@ -742,12 +750,11 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
   };
   const legacy = await runDelegatedCheck(legacyTools);
   assert.deepEqual(legacy.restrictions, [{ deny: ['summon_expert', 'list_experts'] }]);
-  assert.ok(legacyGetCalls.length >= 2);
+  assert.deepEqual(legacyGetCalls.map(call => call.name), expectedDelegatedTools);
   assert.ok(legacyGetCalls.every(call => call.scope === legacy.parent));
 
-  // 3. 真实 ToolRuntime（0.2.3-alpha.3+）挂载模拟 PTC 根时，tools.get() 看不到专家工具但子代理仍被禁止。
+  // 4. 真实 ToolRuntime（0.2.3-alpha.3+）在根上下文挂载模拟 PTC 根时，tools.get() 看不到专家工具但子代理绑定列表中仍排除全部委派工具。
   if (typeof ToolRuntime.prototype.setRoot === 'function') {
-    const s = await setup(t);
     let registrations;
     const runCode = {
       name: 'run_code',
@@ -756,11 +763,13 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
       output: { schema: { type: 'string' }, render: (_, value) => [{ type: 'text', text: String(value) }] },
       async execute() { return 'ok'; },
     };
-    s.parent.ctx.tools.setRoot({
-      register() { return () => {}; },
-      include(source) { registrations = source; return () => { registrations = undefined; }; },
-      get(name) { return name === 'run_code' ? runCode : undefined; },
-      getAll() { return [runCode]; },
+    const s = await setup(t, empty, {
+      toolRoot: {
+        register() { return () => {}; },
+        include(source) { registrations = source; return () => { registrations = undefined; }; },
+        get(name) { return name === 'run_code' ? runCode : undefined; },
+        getAll() { return [runCode]; },
+      },
     });
     assert.equal(s.ctx.tools.get('summon_expert', s.parent), undefined);
     assert.ok(registrations?.getAll(s.parent).some(item => item.name === 'summon_expert'));
@@ -772,9 +781,15 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
     const result = await s.run('/review');
     assert.equal(result.result.kind, 'success', result.result.text);
     assert.ok(Array.isArray(childVisible));
-    assert.ok(!childVisible.includes('summon_expert'));
+    assert.ok(!childVisible.some(name => expectedDelegatedTools.includes(name)));
     assert.ok(childVisible.includes('subagent'));
-    assert.ok(!s.requests[0].tools.some(item => item.name === 'summon_expert'));
+    assert.deepEqual(s.requests[0].tools.map(item => item.name), ['run_code']);
+  } else {
+    assert.equal(
+      typeof ToolRuntime.prototype.setExecutor,
+      'function',
+      '当前 @deepseek-ai/dsh-tools 既不支持 setRoot 也不支持 setExecutor，无法确认 PTC 根测试可安全跳过',
+    );
   }
 });
 
