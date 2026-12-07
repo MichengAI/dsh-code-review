@@ -13,7 +13,7 @@ import { ApprovalService } from '@deepseek-ai/dsh-user-approval';
 import { UserQuestionService } from '@deepseek-ai/dsh-user-questions';
 import { CommandRuntime } from '@deepseek-ai/dsh-commands';
 import { LlmAdapter, LlmRuntime, createUserMessage } from '@deepseek-ai/dsh-llm';
-import { SessionStore } from '@deepseek-ai/dsh-session';
+import * as dshSession from '@deepseek-ai/dsh-session';
 import { SessionProjectionRegistry } from '@deepseek-ai/dsh-session-projection';
 import { SystemPrompt } from '@deepseek-ai/dsh-system-prompt';
 import { ToolRuntime } from '@deepseek-ai/dsh-tools';
@@ -23,6 +23,25 @@ import * as plugin from '../lib/index.js';
 import { Journal } from '../lib/journal.js';
 import { runReview } from '../lib/runtime.js';
 import { installToolExecutor } from './tool-executor.mjs';
+
+async function importOptional(specifier) {
+  try {
+    return await import(specifier);
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'ERR_MODULE_NOT_FOUND') {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+// 0.2.3-alpha.4 起 SessionStore 迁至 @deepseek-ai/dsh-session-store，AgentLoop 依赖 @deepseek-ai/dsh-session-data-persisted。
+const SessionStore = dshSession.SessionStore
+  ?? (await import('@deepseek-ai/dsh-session-store')).SessionStore;
+const PersistedSessionDataService = (await importOptional('@deepseek-ai/dsh-session-data-persisted'))?.PersistedSessionDataService;
+if (!dshSession.SessionStore && !PersistedSessionDataService) {
+  throw new Error('缺少 @deepseek-ai/dsh-session-data-persisted 导出的 PersistedSessionDataService');
+}
 
 const empty = JSON.stringify({ findings: [], overall_correctness: 'patch is correct', overall_explanation: '未发现有证据的新增缺陷', overall_confidence_score: 0.8 });
 test('宿主语言控制菜单与模型输出指令，切换后下一次生效且原文不变', async t => {
@@ -148,7 +167,7 @@ async function setup(t, response = empty, opts = {}) {
     }
     await ctx.plugin(MemorySettings).await();
   }
-  new SessionStore(ctx); await ctx.plugin(SessionProjectionRegistry).await(); await ctx.plugin(AgentRegistry).await(); new LlmRuntime(ctx);
+  new SessionStore(ctx); if (PersistedSessionDataService) new PersistedSessionDataService(ctx); await ctx.plugin(SessionProjectionRegistry).await(); await ctx.plugin(AgentRegistry).await(); new LlmRuntime(ctx);
   await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PARENT_PERSONA' }).await(); new ToolRuntime(ctx); if (opts.toolRoot) ctx.tools.setRoot(opts.toolRoot); else installToolExecutor(ctx); new CommandRuntime(ctx); await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 10 }).await();
   // alpha.3：SubagentRuntime 依赖 workingDirectory（ensure/set）；夹具提供最小实现即可。
   new MemoryWorkingDirectory(ctx);
@@ -483,7 +502,7 @@ test('磁盘日志 JSON 往返后新 Agent 能恢复结构化报告', async t =>
   await s.ctx.agents.get('parent').whenIdle();
   // 使用新 Context 模拟进程重启，保持原会话身份以恢复插件原子记录。
   const restarted = new Context();
-  new SessionStore(restarted); new SessionProjectionRegistry(restarted); await restarted.plugin(AgentRegistry).await(); new LlmRuntime(restarted);
+  new SessionStore(restarted); if (PersistedSessionDataService) new PersistedSessionDataService(restarted); new SessionProjectionRegistry(restarted); await restarted.plugin(AgentRegistry).await(); new LlmRuntime(restarted);
   new SystemPrompt(restarted, { includeHarnessIdentity: false }); new ToolRuntime(restarted); installToolExecutor(restarted); new CommandRuntime(restarted); await restarted.plugin(AgentLoop, { agents: [] }).await();
   new MemoryWorkingDirectory(restarted);
   await restarted.plugin(SubagentRuntime, {}).await(); await restarted.plugin(UserQuestionService).await(); await restarted.plugin(ApprovalService, { policy: 'ask' }).await();

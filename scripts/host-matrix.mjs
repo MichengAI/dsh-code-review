@@ -18,6 +18,7 @@ const TOOLCHAIN_BY_VERSION = {
   '0.2.3-alpha.1': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
   '0.2.3-alpha.2': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
   '0.2.3-alpha.3': { cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' },
+  '0.2.3-alpha.4': { cordis: '4.2.0-alpha.3', schemastery: '3.20.0-alpha.3' },
 };
 const toolchain = version.startsWith('0.2.2-')
   ? { cordis: '4.1.0', schemastery: '3.19.0' }
@@ -28,12 +29,24 @@ if (!toolchain) {
 
 // dsh-error 自 0.2.2-rc.2 才发布，0.2.2-rc.1 保留 package.json 里钉的版本。
 const errorAvailable = version !== '0.2.2-rc.1';
+// session-store / session-data* 自 0.2.3-alpha.4 才发布，更早宿主测试时必须移除以免拉入 alpha.4。
+const sessionDataPackages = new Set([
+  '@deepseek-ai/dsh-session-data',
+  '@deepseek-ai/dsh-session-data-persisted',
+  '@deepseek-ai/dsh-session-store',
+]);
+const sessionDataAvailable = !version.startsWith('0.2.2-')
+  && !['0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(version);
 
 const dev = manifest.devDependencies ?? {};
 const aligned = [];
 for (const name of Object.keys(dev)) {
   if (!name.startsWith('@deepseek-ai/dsh')) continue;
   if (name === '@deepseek-ai/dsh-error' && !errorAvailable) continue;
+  if (sessionDataPackages.has(name) && !sessionDataAvailable) {
+    delete dev[name];
+    continue;
+  }
   dev[name] = version;
   aligned.push(name);
 }
