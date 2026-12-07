@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.18 — 2026-12-07
+
+## 简体中文
+
+- 支持 DeepSeek Harness `0.2.3-alpha.4` 最新宿主环境，保持 `/review`、`/review-status` 与 `/review-cancel` 斜杠命令、原生范围选择与图标菜单在最新宿主下正常运行。
+- 保持对 DeepSeek Harness `0.2.2-rc.1` 及同代后续版本的兼容支持。
+
+## English
+
+- Support the latest DeepSeek Harness `0.2.3-alpha.4` host environment, keeping the `/review`, `/review-status`, and `/review-cancel` slash commands, native scope picker, and icon menu working smoothly.
+- Maintain compatibility with DeepSeek Harness `0.2.2-rc.1` and subsequent releases in the same generation.
+
 ## 1.0.17 — 2026-11-30
 
 ## 简体中文
