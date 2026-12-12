@@ -81,9 +81,9 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      # 覆盖 >=0.2.2-rc.1 <0.3.0-0 的官方 DSH 宿主版本。
+      # 覆盖 >=0.2.2-rc.1 <0.4.0-0 的官方 DSH 宿主里程碑版本（剔除冗余中间 alpha/rc）。
       matrix:
-        dsh: [0.2.2-rc.1, 0.2.2-rc.2, 0.2.2-rc.3, 0.2.2-rc.4, 0.2.2-rc.5, 0.2.3-alpha.2, 0.2.3-alpha.3, 0.2.3-alpha.4]
+        dsh: [0.2.2-rc.1, 0.2.2-rc.5, 0.2.3-alpha.4, 0.3.0-alpha.1]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6

@@ -5,38 +5,56 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const version = process.argv[2];
-if (!/^0\.2\.[0-9]+-(?:rc|alpha)\.[0-9]+$/.test(version ?? '')) {
-  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.3），实际收到：${version}`);
+if (!/^0\.(?:2|3)\.[0-9]+-(?:rc|alpha)\.[0-9]+$/.test(version ?? '')) {
+  throw new Error(`需要精确的宿主版本（例如 0.2.2-rc.5 或 0.3.0-alpha.1），实际收到：${version}`);
+}
+
+/** 比较 `major.minor.patch[-tag.num]` 预发布语义版本，只用于判断拆包阈值。 */
+function comparePreVersion(a, b) {
+  const parse = (value) => {
+    const [core, pre = ''] = value.split('-');
+    const [major, minor, patch] = core.split('.').map(Number);
+    const [tag = '', num = Number.MAX_SAFE_INTEGER] = pre ? pre.split('.') : [];
+    const rank = tag === '' ? 3 : tag === 'rc' ? 2 : 1;
+    return [major, minor, patch, rank, Number(num)];
+  };
+  const left = parse(a);
+  const right = parse(b);
+  for (let i = 0; i < left.length; i++) {
+    if (left[i] !== right[i]) return left[i] - right[i];
+  }
+  return 0;
 }
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const manifestPath = join(root, 'package.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本；显式映射 0.2.3+ 以防新版本静默沿用旧工具链。
+// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本；保留里程碑代际映射并显式声明 0.3.0-alpha.1。
 const TOOLCHAIN_BY_VERSION = {
-  '0.2.3-alpha.1': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
-  '0.2.3-alpha.2': { cordis: '4.2.0-alpha.1', schemastery: '3.20.0-alpha.1' },
-  '0.2.3-alpha.3': { cordis: '4.2.0-alpha.2', schemastery: '3.20.0-alpha.2' },
   '0.2.3-alpha.4': { cordis: '4.2.0-alpha.3', schemastery: '3.20.0-alpha.3' },
+  '0.3.0-alpha.1': { cordis: '4.2.0-alpha.4', schemastery: '3.20.0-alpha.4' },
 };
 const toolchain = version.startsWith('0.2.2-')
   ? { cordis: '4.1.0', schemastery: '3.19.0' }
   : TOOLCHAIN_BY_VERSION[version];
 if (!toolchain) {
-  throw new Error(`未配置宿主 ${version} 对应的 Cordis / Schemastery 工具链映射，请更新 scripts/host-matrix.mjs`);
+  // 矩阵只保留里程碑宿主，中间 alpha/rc 不再回跑；报错直接说明这一点，别让人误判成脚本缺陷。
+  throw new Error(
+    `宿主 ${version} 不在版本矩阵的里程碑清单内：当前只覆盖 0.2.2-rc.1 / 0.2.2-rc.5 / 0.2.3-alpha.4 / 0.3.0-alpha.1，`
+    + `中间 alpha/rc 不再回跑。确需补测该档时，请在 scripts/host-matrix.mjs 的 TOOLCHAIN_BY_VERSION 中补上它对应的 Cordis / Schemastery 版本`,
+  );
 }
 
 // dsh-error 自 0.2.2-rc.2 才发布，0.2.2-rc.1 保留 package.json 里钉的版本。
-const errorAvailable = version !== '0.2.2-rc.1';
-// session-store / session-data* 自 0.2.3-alpha.4 才发布，更早宿主测试时必须移除以免拉入 alpha.4。
+const errorAvailable = comparePreVersion(version, '0.2.2-rc.2') >= 0;
+// session-store / session-data* 自 0.2.3-alpha.4 才发布，更早宿主测试时必须移除以免拉入新代际。
 const sessionDataPackages = new Set([
   '@deepseek-ai/dsh-session-data',
   '@deepseek-ai/dsh-session-data-persisted',
   '@deepseek-ai/dsh-session-store',
 ]);
-const sessionDataAvailable = !version.startsWith('0.2.2-')
-  && !['0.2.3-alpha.1', '0.2.3-alpha.2', '0.2.3-alpha.3'].includes(version);
+const sessionDataAvailable = comparePreVersion(version, '0.2.3-alpha.4') >= 0;
 
 const dev = manifest.devDependencies ?? {};
 const aligned = [];

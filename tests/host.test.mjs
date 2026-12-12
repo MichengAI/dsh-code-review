@@ -168,7 +168,7 @@ async function setup(t, response = empty, opts = {}) {
     await ctx.plugin(MemorySettings).await();
   }
   new SessionStore(ctx); if (PersistedSessionDataService) new PersistedSessionDataService(ctx); await ctx.plugin(SessionProjectionRegistry).await(); await ctx.plugin(AgentRegistry).await(); new LlmRuntime(ctx);
-  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PARENT_PERSONA' }).await(); new ToolRuntime(ctx); if (opts.toolRoot) ctx.tools.setRoot(opts.toolRoot); else installToolExecutor(ctx); new CommandRuntime(ctx); await ctx.plugin(AgentLoop, { agents: [], maxParallelToolCalls: 10 }).await();
+  await ctx.plugin(SystemPrompt, { includeHarnessIdentity: false, personaPrefix: 'PARENT_PERSONA' }).await(); new ToolRuntime(ctx); if (opts.toolRoot) ctx.tools.setRoot(opts.toolRoot); else installToolExecutor(ctx); new CommandRuntime(ctx); await ctx.plugin(AgentLoop, { maxParallelToolCalls: 10 }).await();
   // alpha.3：SubagentRuntime 依赖 workingDirectory（ensure/set）；夹具提供最小实现即可。
   new MemoryWorkingDirectory(ctx);
   await ctx.plugin(SubagentRuntime, {}).await();
@@ -503,7 +503,7 @@ test('磁盘日志 JSON 往返后新 Agent 能恢复结构化报告', async t =>
   // 使用新 Context 模拟进程重启，保持原会话身份以恢复插件原子记录。
   const restarted = new Context();
   new SessionStore(restarted); if (PersistedSessionDataService) new PersistedSessionDataService(restarted); new SessionProjectionRegistry(restarted); await restarted.plugin(AgentRegistry).await(); new LlmRuntime(restarted);
-  new SystemPrompt(restarted, { includeHarnessIdentity: false }); new ToolRuntime(restarted); installToolExecutor(restarted); new CommandRuntime(restarted); await restarted.plugin(AgentLoop, { agents: [] }).await();
+  new SystemPrompt(restarted, { includeHarnessIdentity: false }); new ToolRuntime(restarted); installToolExecutor(restarted); new CommandRuntime(restarted); await restarted.plugin(AgentLoop).await();
   new MemoryWorkingDirectory(restarted);
   await restarted.plugin(SubagentRuntime, {}).await(); await restarted.plugin(UserQuestionService).await(); await restarted.plugin(ApprovalService, { policy: 'ask' }).await();
   await restarted.plugin(spawn, { providerName: 'spawn' }).await();
