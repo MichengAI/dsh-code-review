@@ -182,7 +182,7 @@
     "registry": "https://registry.npmjs.org/"
   },
   "overrides": {
-    "@deepseek-ai/cordis": "4.2.0-alpha.4",
-    "@deepseek-ai/schemastery": "3.20.0-alpha.4"
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/schemastery": "3.20.0"
   }
 }
