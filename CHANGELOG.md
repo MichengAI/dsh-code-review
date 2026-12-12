@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.19 — 2026-12-12
+
+## 简体中文
+
+- 支持最新的 DeepSeek Harness `0.3.0-alpha.1` 宿主：`/review`、`/review-status`、`/review-cancel` 三个命令、原生范围选择与图标菜单在新宿主上正常工作。
+- 宿主支持范围扩大到 `0.2.2-rc.1` 至 `0.3.x`，并在 `0.2.2-rc.1`、`0.2.2-rc.5`、`0.2.3-alpha.4`、`0.3.0-alpha.1` 上逐档验证通过；更早的宿主与后续 `0.4.0` 代际仍会被版本提示拦下，并提示先升级 DeepSeek Harness。
+
+## English
+
+- Support the latest DeepSeek Harness `0.3.0-alpha.1` host: the `/review`, `/review-status`, and `/review-cancel` commands, the native scope picker, and the icon menu all keep working on it.
+- Host support now spans `0.2.2-rc.1` through `0.3.x`, verified on `0.2.2-rc.1`, `0.2.2-rc.5`, `0.2.3-alpha.4`, and `0.3.0-alpha.1`; older hosts and the `0.4.0` generation are still refused with a hint to upgrade DeepSeek Harness first.
+
 ## 1.0.18 — 2026-12-07
 
 ## 简体中文
