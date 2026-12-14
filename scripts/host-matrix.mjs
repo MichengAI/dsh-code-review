@@ -30,10 +30,10 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const manifestPath = join(root, 'package.json');
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本；保留里程碑代际映射并显式声明 0.3.0-rc.1。
+// DSH 宿主配套的 Cordis 与 Schemastery 工具链版本；保留里程碑代际映射并显式声明 0.3.0 RC。
 const TOOLCHAIN_BY_VERSION = {
-  '0.2.3-alpha.4': { cordis: '4.2.0-alpha.3', schemastery: '3.20.0-alpha.3' },
   '0.3.0-rc.1': { cordis: '4.2.0', schemastery: '3.20.0' },
+  '0.3.0-rc.2': { cordis: '4.2.0', schemastery: '3.20.0' },
 };
 const toolchain = version.startsWith('0.2.2-')
   ? { cordis: '4.1.0', schemastery: '3.19.0' }
@@ -41,7 +41,7 @@ const toolchain = version.startsWith('0.2.2-')
 if (!toolchain) {
   // 矩阵只保留里程碑宿主，中间 alpha/rc 不再回跑；报错直接说明这一点，别让人误判成脚本缺陷。
   throw new Error(
-    `宿主 ${version} 不在版本矩阵的里程碑清单内：当前只覆盖 0.2.2-rc.1 / 0.2.2-rc.5 / 0.2.3-alpha.4 / 0.3.0-rc.1，`
+    `宿主 ${version} 不在版本矩阵的里程碑清单内：当前只覆盖 0.2.2-rc.1 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.2，`
     + `中间 alpha/rc 不再回跑。确需补测该档时，请在 scripts/host-matrix.mjs 的 TOOLCHAIN_BY_VERSION 中补上它对应的 Cordis / Schemastery 版本`,
   );
 }
