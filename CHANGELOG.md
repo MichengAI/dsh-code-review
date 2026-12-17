@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.23 — 2026-12-17
+
+## 简体中文
+
+- 验证基线升级到 DeepSeek Harness `0.3.0-rc.4`：`/review`、`/review-status`、`/review-cancel` 三个命令、原生范围选择与图标菜单在该宿主上均正常；宿主支持范围不变（`0.2.2-rc.1` 起，止于 `0.4.0` 代之前）。
+- 同步支持矩阵与文档：兼容性验证矩阵更新为 `0.2.2-rc.1`、`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3` 与 `0.3.0-rc.4`，并同步更新多语言说明文档。
+
+## English
+
+- Verification baseline moved to DeepSeek Harness `0.3.0-rc.4`: the `/review`, `/review-status`, and `/review-cancel` commands, the native scope picker, and the icon menu all work on that host; the supported host range is unchanged (`0.2.2-rc.1` upward, ending just before the `0.4.0` generation).
+- Support matrix and documentation updated: compatibility verification covers `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, and `0.3.0-rc.4`, with multi-language README compatibility notes updated to match.
+
 ## 1.0.22 — 2026-12-16
 
 ## 简体中文
