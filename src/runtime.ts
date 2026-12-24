@@ -92,20 +92,26 @@ export async function runReview(ctx: Context, parent: Agent, target: Target, sig
     if (!provider || provider.inheritsParentContext) throw new Error(t('需要独立上下文的原生 spawn provider。'));
     const persona = `${REVIEW_PROMPT}\n\n${outputLanguage(locale)}`;
     const tools = ctx.tools as unknown as {
+      getRegistration?: (name: string, scope?: Agent) => unknown;
       registered?: (name: string, scope?: Agent) => unknown;
       setRoot?: unknown;
       get(name: string, scope?: Agent): unknown;
     };
-    // 0.2.3-alpha.3+ 在 PTC 根注册表下 tools.get() 只暴露 run_code，须优先用 tools.registered() 查询真实注册；
-    // 若拥有公开 setRoot() 的未来宿主移除了私有 registered()，则按公开的 restrict({ deny }) 契约直接禁用全部委派工具，
-    // 避免静默回退到 tools.get() 导致 deny 为空；旧宿主（0.2.2 / alpha.2）无两者时回退到 tools.get()。
+    // 0.4.0-alpha.1 移除私有 tools.registered() 并公开 tools.getRegistration()，绕过 PTC 根过滤查询真实注册；
+    // 0.2.3-alpha.3～0.3.x 仍只有私有 registered()；若拥有公开 setRoot() 的未来宿主移除了两者，
+    // 则按公开的 restrict({ deny }) 契约直接禁用全部委派工具，避免静默回退到 tools.get() 导致 deny 为空；
+    // 旧宿主（0.2.2 / alpha.2）无三者时回退到 tools.get()。
+    // 若 getRegistration 或 registered 抛错，必须 fail-closed 终止启动，绝不二次回退到较弱探测。
+    const hasGetRegistration = typeof tools.getRegistration === 'function';
     const hasRegistered = typeof tools.registered === 'function';
     const hasSetRoot = typeof tools.setRoot === 'function';
-    const deny = hasRegistered
-      ? delegatedTools.filter(name => tools.registered?.(name, parent) !== undefined)
-      : hasSetRoot
-        ? [...delegatedTools]
-        : delegatedTools.filter(name => tools.get(name, parent) !== undefined);
+    const deny = hasGetRegistration
+      ? delegatedTools.filter(name => tools.getRegistration!.call(tools, name, parent) !== undefined)
+      : hasRegistered
+        ? delegatedTools.filter(name => tools.registered!.call(tools, name, parent) !== undefined)
+        : hasSetRoot
+          ? [...delegatedTools]
+          : delegatedTools.filter(name => tools.get(name, parent) !== undefined);
     const subagents = ctx.subagents;
     // 低于 0.2.2-rc.1 的宿主没有 startActivation；版本门之外的强制安装会走到这里，
     // 给一句可执行的升级提示，而不是把底层 TypeError 当成审查失败原因回给用户。

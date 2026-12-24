@@ -503,12 +503,17 @@ test('磁盘日志 JSON 往返后新 Agent 能恢复结构化报告', async t =>
   // 使用新 Context 模拟进程重启，保持原会话身份以恢复插件原子记录。
   const restarted = new Context();
   new SessionStore(restarted); if (PersistedSessionDataService) new PersistedSessionDataService(restarted); new SessionProjectionRegistry(restarted); await restarted.plugin(AgentRegistry).await(); new LlmRuntime(restarted);
-  new SystemPrompt(restarted, { includeHarnessIdentity: false }); new ToolRuntime(restarted); installToolExecutor(restarted); new CommandRuntime(restarted); await restarted.plugin(AgentLoop).await();
+  await restarted.plugin(SystemPrompt, { includeHarnessIdentity: false }).await(); new ToolRuntime(restarted); installToolExecutor(restarted); new CommandRuntime(restarted); await restarted.plugin(AgentLoop).await();
   new MemoryWorkingDirectory(restarted);
   await restarted.plugin(SubagentRuntime, {}).await(); await restarted.plugin(UserQuestionService).await(); await restarted.plugin(ApprovalService, { policy: 'ask' }).await();
   await restarted.plugin(spawn, { providerName: 'spawn' }).await();
   await restarted.plugin(plugin, { reportDirectory: s.journalDirectory }).await();
-  const restored = await restarted.agents.create({ sessionId: 'parent', seed, meta: { cwd: s.root }, agentOptions: s.parent.options });
+  const restored = typeof restarted.agents.createFromData === 'function' && restarted.get('sessionData')
+    ? await restarted.agents.createFromData(
+        await restarted.get('sessionData').create('parent', { cwd: s.root }, { seed }),
+        { agentOptions: s.parent.options },
+      )
+    : await restarted.agents.create({ sessionId: 'parent', seed, meta: { cwd: s.root }, agentOptions: s.parent.options });
   try {
     const result = await restarted.commands.execute(restored.agent, '/review-status', [], new AbortController().signal);
     assert.match(result.result.text, /完成 · 零发现/);
@@ -697,12 +702,13 @@ test('低于支持范围的宿主给出升级提示，不抛裸 TypeError', asyn
   assert.deepEqual(calls, [], '不应在缺少启动接口时注册 agent/created 监听');
 });
 
-test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿主回退 tools.get', async t => {
+test('PTC 根注册表优先通过 tools.getRegistration / registered 过滤委派工具，抛错 fail-closed，旧宿主回退 tools.get', async t => {
   const report = JSON.stringify({ findings: [], overall_correctness: 'patch is correct', overall_explanation: '未发现有证据的新增缺陷', overall_confidence_score: 0.8 });
   const runDelegatedCheck = async (tools) => {
     const parent = { id: 'parent', session: { header: { cwd: 'review-host' } } };
     const restrictions = [];
     const createdHandlers = [];
+    let activations = 0;
     const ctx = {
       get() { return undefined; },
       on(event, handler) {
@@ -714,6 +720,7 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
         getProvider() { return { inheritsParentContext: false, capabilities: {} }; },
         rootOf() { return parent.id; },
         async startActivation(spec) {
+          activations++;
           const child = {
             id: spec.childId,
             ctx: {
@@ -731,12 +738,42 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
       },
     };
     const outcome = await runReview(ctx, parent, { mode: 'custom', instructions: '检查工具过滤' }, new AbortController().signal);
-    assert.equal(outcome.status, 'completed-clean', outcome.detail);
-    return { parent, restrictions };
+    return { parent, restrictions, activations, outcome };
   };
 
-  // 1. 0.2.3-alpha.3+ PTC 根：tools.get() 仅暴露 run_code（对委派工具返回 undefined），tools.registered() 返回已注册工具。
   const expectedDelegatedTools = ['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team'];
+
+  // 1. 0.4.0-alpha.1+ PTC 根：优先调用公开 getRegistration(name, parent)，不回退调用 registered/get。
+  const getRegCalls = [];
+  const modernPtcTools = {
+    get() { throw new Error('不应调用 tools.get'); },
+    registered() { throw new Error('不应调用 tools.registered'); },
+    getRegistration(name, scope) {
+      assert.equal(this, modernPtcTools);
+      getRegCalls.push({ name, scope });
+      return ['summon_expert', 'get_expert_team'].includes(name) ? { name } : undefined;
+    },
+  };
+  const modernPtc = await runDelegatedCheck(modernPtcTools);
+  assert.equal(modernPtc.outcome.status, 'completed-clean', modernPtc.outcome.detail);
+  assert.equal(modernPtc.activations, 1);
+  assert.deepEqual(modernPtc.restrictions, [{ deny: ['summon_expert', 'get_expert_team'] }]);
+  assert.deepEqual(getRegCalls.map(call => call.name), expectedDelegatedTools);
+  assert.ok(getRegCalls.every(call => call.scope === modernPtc.parent));
+
+  // 2. getRegistration 抛错必须 fail-closed 终止启动，绝不二次回退到 registered 或 get。
+  let fallbackCalled = false;
+  const throwingGetReg = await runDelegatedCheck({
+    getRegistration() { throw new Error('registry unavailable'); },
+    registered() { fallbackCalled = true; return undefined; },
+    get() { fallbackCalled = true; return undefined; },
+  });
+  assert.equal(throwingGetReg.outcome.status, 'failed');
+  assert.match(throwingGetReg.outcome.detail, /registry unavailable/);
+  assert.equal(fallbackCalled, false);
+  assert.equal(throwingGetReg.activations, 0);
+
+  // 3. 0.2.3-alpha.3～0.3.x PTC 根：无 getRegistration 时回退 tools.registered(name, parent)。
   const ptcRegisteredCalls = [];
   const ptcTools = {
     get() { return undefined; },
@@ -747,18 +784,31 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
     },
   };
   const ptc = await runDelegatedCheck(ptcTools);
+  assert.equal(ptc.outcome.status, 'completed-clean', ptc.outcome.detail);
   assert.deepEqual(ptc.restrictions, [{ deny: ['summon_expert', 'summon_expert_team'] }]);
   assert.deepEqual(ptcRegisteredCalls.map(call => call.name), expectedDelegatedTools);
   assert.ok(ptcRegisteredCalls.every(call => call.scope === ptc.parent));
 
-  // 2. 未来宿主若移除私有 tools.registered() 但保留公开 setRoot()，按 deny 契约直接禁用全部委派工具，避免静默退化到 tools.get()。
+  // 4. registered 抛错同样必须 fail-closed，不回退到 tools.get。
+  let legacyGetCalledOnThrow = false;
+  const throwingRegistered = await runDelegatedCheck({
+    registered() { throw new Error('legacy registry error'); },
+    get() { legacyGetCalledOnThrow = true; return undefined; },
+  });
+  assert.equal(throwingRegistered.outcome.status, 'failed');
+  assert.match(throwingRegistered.outcome.detail, /legacy registry error/);
+  assert.equal(legacyGetCalledOnThrow, false);
+  assert.equal(throwingRegistered.activations, 0);
+
+  // 5. 未来宿主若同时移除 getRegistration 和 registered 但保留公开 setRoot()，按 deny 契约直接禁用全部委派工具。
   const futurePtc = await runDelegatedCheck({
     setRoot() { return () => {}; },
     get() { return undefined; },
   });
+  assert.equal(futurePtc.outcome.status, 'completed-clean', futurePtc.outcome.detail);
   assert.deepEqual(futurePtc.restrictions, [{ deny: expectedDelegatedTools }]);
 
-  // 3. 旧宿主（0.2.2 / 0.2.3-alpha.2）：无 tools.registered 与 setRoot，回退到 tools.get(name, parent)。
+  // 6. 旧宿主（0.2.2 / 0.2.3-alpha.2）：无 getRegistration、registered 与 setRoot，回退到 tools.get(name, parent)。
   const legacyGetCalls = [];
   const legacyTools = {
     get(name, scope) {
@@ -768,11 +818,12 @@ test('PTC 根注册表优先通过 tools.registered 过滤委派工具，旧宿�
     },
   };
   const legacy = await runDelegatedCheck(legacyTools);
+  assert.equal(legacy.outcome.status, 'completed-clean', legacy.outcome.detail);
   assert.deepEqual(legacy.restrictions, [{ deny: ['summon_expert', 'list_experts'] }]);
   assert.deepEqual(legacyGetCalls.map(call => call.name), expectedDelegatedTools);
   assert.ok(legacyGetCalls.every(call => call.scope === legacy.parent));
 
-  // 4. 真实 ToolRuntime（0.2.3-alpha.3+）在根上下文挂载模拟 PTC 根时，tools.get() 看不到专家工具但子代理绑定列表中仍排除全部委派工具。
+  // 7. 真实 ToolRuntime（0.2.3-alpha.3+）在根上下文挂载模拟 PTC 根时，tools.get() 看不到专家工具但子代理绑定列表中仍排除全部委派工具。
   if (typeof ToolRuntime.prototype.setRoot === 'function') {
     let registrations;
     const runCode = {
