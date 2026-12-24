@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.24 — 2026-12-24
+
+## 简体中文
+
+- 新增对 DeepSeek Harness `0.4.x` 的支持（兼容范围扩展至 `0.2.2-rc.1` 起、止于 `0.5.0` 代之前），并在 `0.3.0-rc.5` 与 `0.4.0-alpha.1` 上完成验证；`/review`、`/review-status`、`/review-cancel` 三个命令、原生范围选择与图标菜单均可正常使用。
+- 适配新版宿主的子代理工具可见性查询方式：当宿主无法确认已注册的工具列表时直接报错停止，避免在权限边界不明的情况下继续发起审查。
+- 同步兼容性验证矩阵与多语言说明文档，覆盖 `0.2.2-rc.1`、`0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`、`0.3.0-rc.5` 与 `0.4.0-alpha.1`。
+
+## English
+
+- Added support for DeepSeek Harness `0.4.x` (supported range expanded to `0.2.2-rc.1` up to, but not including, `0.5.0`), verified on `0.3.0-rc.5` and `0.4.0-alpha.1`; the `/review`, `/review-status`, and `/review-cancel` commands, native scope picker, and icon menu all work as expected.
+- Updated delegated tool visibility checks for the new host generation: if the host cannot confirm registered tools, the review stops with an error instead of weakening tool restrictions.
+- Updated the compatibility matrix and multi-language README documentation to cover `0.2.2-rc.1`, `0.2.2-rc.5`, `0.3.0-rc.1`, `0.3.0-rc.2`, `0.3.0-rc.3`, `0.3.0-rc.4`, `0.3.0-rc.5`, and `0.4.0-alpha.1`.
+
 ## 1.0.23 — 2026-12-17
 
 ## 简体中文
