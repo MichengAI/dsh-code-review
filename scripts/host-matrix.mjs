@@ -38,6 +38,7 @@ const TOOLCHAIN_BY_VERSION = {
   '0.3.0-rc.4': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.3.0-rc.5': { cordis: '4.2.1', schemastery: '3.20.1' },
   '0.4.0-alpha.1': { cordis: '4.2.2-alpha.3', schemastery: '3.20.2-alpha.3' },
+  '0.4.0-alpha.2': { cordis: '4.2.2-alpha.4', schemastery: '3.20.2-alpha.4' },
 };
 const toolchain = version.startsWith('0.2.2-')
   ? { cordis: '4.1.0', schemastery: '3.19.0' }
@@ -45,7 +46,7 @@ const toolchain = version.startsWith('0.2.2-')
 if (!toolchain) {
   // 矩阵只保留里程碑宿主，中间 alpha/rc 不再回跑；报错直接说明这一点，别让人误判成脚本缺陷。
   throw new Error(
-    `宿主 ${version} 不在版本矩阵的里程碑清单内：当前只覆盖 0.2.2-rc.1 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.2 / 0.3.0-rc.3 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-alpha.1，`
+    `宿主 ${version} 不在版本矩阵的里程碑清单内：当前只覆盖 0.2.2-rc.1 / 0.2.2-rc.5 / 0.3.0-rc.1 / 0.3.0-rc.2 / 0.3.0-rc.3 / 0.3.0-rc.4 / 0.3.0-rc.5 / 0.4.0-alpha.1 / 0.4.0-alpha.2，`
     + `中间 alpha/rc 不再回跑。确需补测该档时，请在 scripts/host-matrix.mjs 的 TOOLCHAIN_BY_VERSION 中补上它对应的 Cordis / Schemastery 版本`,
   );
 }
