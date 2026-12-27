@@ -1,7 +1,7 @@
 import { type Locale } from './i18n.js';
 import type { Context } from '@deepseek-ai/cordis';
 import { type Outcome } from './runtime.js';
-declare module '@deepseek-ai/dsh-llm' {
+declare module '@deepseek-ai/dsh-llm/types' {
     interface MessageSourceMap {
         'michengai-code-review': {
             readonly kind: 'michengai-code-review';

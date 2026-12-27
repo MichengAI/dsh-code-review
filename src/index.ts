@@ -12,7 +12,9 @@ import { isAbsolute, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Journal } from './journal.js';
 
-declare module '@deepseek-ai/dsh-llm' {
+import type {} from '@deepseek-ai/dsh-llm/types';
+
+declare module '@deepseek-ai/dsh-llm/types' {
   interface MessageSourceMap {
     'michengai-code-review': { readonly kind: 'michengai-code-review' };
   }
